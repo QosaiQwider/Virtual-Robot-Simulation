@@ -1,6 +1,6 @@
 from collections import deque
 import heapq
-
+import time
 from battery import Battery
 from enums import Direction, RobotState
 
@@ -12,8 +12,23 @@ class Robot:
         x,
         y,
         direction=Direction.NORTH,
-        path_algorithm="BFS"
+        path_algorithm="BFS",
     ):
+        self.algorithm_totals = {
+            "BFS": {
+                "plans_count": 0,
+                "total_path_length": 0,
+                "total_nodes_expanded": 0,
+                "total_planning_time": 0.0
+            },
+            "ASTAR": {
+                "plans_count": 0,
+                "total_path_length": 0,
+                "total_nodes_expanded": 0,
+                "total_planning_time": 0.0
+            }
+        }
+    
         self.robot_id = robot_id
 
         self.start_x = x
@@ -21,6 +36,10 @@ class Robot:
 
         self.x = x
         self.y = y
+
+        self.planning_time = 0.0
+        self.nodes_expanded = 0
+        self.path_length = 0
 
         self.direction = direction
         self.state = RobotState.IDLE
@@ -44,6 +63,18 @@ class Robot:
         ]:
             self.path_algorithm = "BFS"
 
+        self.algorithm_comparison = {
+            "BFS": {
+                "path_length": 0,
+                "nodes_expanded": 0,
+                "planning_time": 0.0
+            },
+            "ASTAR": {
+                "path_length": 0,
+                "nodes_expanded": 0,
+                "planning_time": 0.0
+            }
+        }
     def get_position(self):
         return self.x, self.y
 
@@ -83,7 +114,7 @@ class Robot:
     ):
         self.target = target
         self.path = []
-
+        
         if target is None:
             return
 
@@ -97,23 +128,18 @@ class Robot:
         occupied_positions=None
     ):
         """
-        تختار خوارزمية تخطيط المسار
-        حسب إعداد الروبوت.
+        تشغيل BFS و A* على نفس حالة التخطيط،
+        وتسجيل النتائج التراكمية، ثم إرجاع
+        مسار الخوارزمية المختارة للروبوت.
         """
 
-        if self.path_algorithm == "ASTAR":
-            return self.find_path_astar(
-                environment,
-                target,
-                occupied_positions
-            )
-
-        return self.find_path_bfs(
-            environment,
-            target,
-            occupied_positions
+        return self.plan_path_with_comparison(
+            environment=environment,
+            target=target,
+            occupied_positions=occupied_positions,
+            selected_algorithm=self.path_algorithm
         )
-    
+
     def calculate_manhattan_distance(
         self,
         position,
@@ -260,8 +286,18 @@ class Robot:
         self,
         environment,
         target,
-        occupied_positions=None
+        occupied_positions=None,
+        return_statistics=False
     ):
+        """
+        إيجاد أقصر مسار باستخدام BFS.
+
+        إذا كانت return_statistics تساوي True،
+        ترجع الدالة المسار وإحصائيات البحث.
+        """
+
+        start_time = time.perf_counter()
+
         start = self.get_position()
         goal = target
 
@@ -269,10 +305,20 @@ class Robot:
             occupied_positions or []
         )
 
-        if goal is None:
-            return []
+        nodes_expanded = 0
 
-        if start == goal:
+        if goal is None or start == goal:
+            planning_time = (
+                time.perf_counter() - start_time
+            )
+
+            if return_statistics:
+                return [], {
+                    "path_length": 0,
+                    "nodes_expanded": 0,
+                    "planning_time": planning_time
+                }
+
             return []
 
         queue = deque([start])
@@ -281,6 +327,8 @@ class Robot:
 
         while queue:
             current = queue.popleft()
+
+            nodes_expanded += 1
 
             if current == goal:
                 break
@@ -307,6 +355,17 @@ class Robot:
                 queue.append(neighbor)
 
         if goal not in visited:
+            planning_time = (
+                time.perf_counter() - start_time
+            )
+
+            if return_statistics:
+                return [], {
+                    "path_length": 0,
+                    "nodes_expanded": nodes_expanded,
+                    "planning_time": planning_time
+                }
+
             return []
 
         path = []
@@ -318,17 +377,33 @@ class Robot:
 
         path.reverse()
 
+        planning_time = (
+            time.perf_counter() - start_time
+        )
+
+        if return_statistics:
+            return path, {
+                "path_length": len(path),
+                "nodes_expanded": nodes_expanded,
+                "planning_time": planning_time
+            }
+
         return path
     def find_path_astar(
         self,
         environment,
         target,
-        occupied_positions=None
+        occupied_positions=None,
+        return_statistics=False
     ):
         """
-        إيجاد أقصر مسار باستخدام
-        خوارزمية A*.
+        إيجاد أقصر مسار باستخدام A*.
+
+        إذا كانت return_statistics تساوي True،
+        ترجع الدالة المسار وإحصائيات البحث.
         """
+
+        start_time = time.perf_counter()
 
         start = self.get_position()
         goal = target
@@ -337,21 +412,35 @@ class Robot:
             occupied_positions or []
         )
 
-        if goal is None:
-            return []
+        nodes_expanded = 0
 
-        if start == goal:
+        if goal is None or start == goal:
+            planning_time = (
+                time.perf_counter() - start_time
+            )
+
+            if return_statistics:
+                return [], {
+                    "path_length": 0,
+                    "nodes_expanded": 0,
+                    "planning_time": planning_time
+                }
+
             return []
 
         open_set = []
 
+        start_heuristic = (
+            self.calculate_manhattan_distance(
+                start,
+                goal
+            )
+        )
+
         heapq.heappush(
             open_set,
             (
-                self.calculate_manhattan_distance(
-                    start,
-                    goal
-                ),
+                start_heuristic,
                 0,
                 start
             )
@@ -366,7 +455,6 @@ class Robot:
         visited = set()
 
         while open_set:
-
             (
                 current_f,
                 current_g,
@@ -379,6 +467,7 @@ class Robot:
                 continue
 
             visited.add(current)
+            nodes_expanded += 1
 
             if current == goal:
                 break
@@ -391,23 +480,20 @@ class Robot:
             )
 
             for neighbor in neighbors:
-
                 if (
                     neighbor in occupied_positions
                     and neighbor != goal
                 ):
                     continue
 
-                new_g = (
-                    g_cost[current] + 1
-                )
+                new_g = g_cost[current] + 1
 
                 if (
                     neighbor not in g_cost
                     or new_g < g_cost[neighbor]
                 ):
-
                     g_cost[neighbor] = new_g
+                    parent[neighbor] = current
 
                     heuristic = (
                         self.calculate_manhattan_distance(
@@ -416,11 +502,7 @@ class Robot:
                         )
                     )
 
-                    f_cost = (
-                        new_g + heuristic
-                    )
-
-                    parent[neighbor] = current
+                    f_cost = new_g + heuristic
 
                     heapq.heappush(
                         open_set,
@@ -431,25 +513,94 @@ class Robot:
                         )
                     )
 
-        if goal not in g_cost:
+        if goal not in visited:
+            planning_time = (
+                time.perf_counter() - start_time
+            )
+
+            if return_statistics:
+                return [], {
+                    "path_length": 0,
+                    "nodes_expanded": nodes_expanded,
+                    "planning_time": planning_time
+                }
+
             return []
 
         path = []
-
         current = goal
 
         while current != start:
-
-            path.append(current)
-
             if current not in parent:
+                planning_time = (
+                    time.perf_counter()
+                    - start_time
+                )
+
+                if return_statistics:
+                    return [], {
+                        "path_length": 0,
+                        "nodes_expanded": nodes_expanded,
+                        "planning_time": planning_time
+                    }
+
                 return []
 
+            path.append(current)
             current = parent[current]
 
         path.reverse()
 
+        planning_time = (
+            time.perf_counter() - start_time
+        )
+
+        if return_statistics:
+            return path, {
+                "path_length": len(path),
+                "nodes_expanded": nodes_expanded,
+                "planning_time": planning_time
+            }
+
         return path
+    
+    def compare_path_algorithms(
+        self,
+        environment,
+        target,
+        occupied_positions=None
+    ):
+        """
+        تشغيل BFS و A* من نفس موقع الروبوت
+        إلى نفس الهدف وتخزين نتائج المقارنة.
+        """
+
+        if target is None:
+            return
+
+        bfs_path, bfs_statistics = (
+            self.find_path_bfs(
+                environment=environment,
+                target=target,
+                occupied_positions=occupied_positions,
+                return_statistics=True
+            )
+        )
+
+        astar_path, astar_statistics = (
+            self.find_path_astar(
+                environment=environment,
+                target=target,
+                occupied_positions=occupied_positions,
+                return_statistics=True
+            )
+        )
+
+        self.algorithm_comparison = {
+            "BFS": bfs_statistics,
+            "ASTAR": astar_statistics
+        }
+
     def update_direction_toward(
         self,
         next_x,
@@ -730,3 +881,80 @@ class Robot:
             self.handle_reached_target(environment)
 
         return True
+    def update_algorithm_totals(
+        self,
+        algorithm_name,
+        statistics
+    ):
+        """
+        إضافة نتائج عملية التخطيط الحالية
+        إلى النتائج التراكمية للخوارزمية.
+        """
+
+        totals = self.algorithm_totals[
+            algorithm_name
+        ]
+
+        totals["plans_count"] += 1
+
+        totals["total_path_length"] += (
+            statistics["path_length"]
+        )
+
+        totals["total_nodes_expanded"] += (
+            statistics["nodes_expanded"]
+        )
+
+        totals["total_planning_time"] += (
+            statistics["planning_time"]
+        )
+
+    def plan_path_with_comparison(
+        self,
+        environment,
+        target,
+        occupied_positions=None,
+        selected_algorithm="BFS"
+    ):
+        """
+        تشغيل BFS و A* من نفس موقع الروبوت
+        إلى نفس الهدف، وتسجيل نتائج كل عملية
+        تخطيط، ثم إرجاع مسار الخوارزمية المختارة.
+        """
+
+        bfs_path, bfs_statistics = (
+            self.find_path_bfs(
+                environment=environment,
+                target=target,
+                occupied_positions=occupied_positions,
+                return_statistics=True
+            )
+        )
+
+        astar_path, astar_statistics = (
+            self.find_path_astar(
+                environment=environment,
+                target=target,
+                occupied_positions=occupied_positions,
+                return_statistics=True
+            )
+        )
+
+        self.update_algorithm_totals(
+            "BFS",
+            bfs_statistics
+        )
+
+        self.update_algorithm_totals(
+            "ASTAR",
+            astar_statistics
+        )
+
+        selected_algorithm = (
+            selected_algorithm.upper()
+        )
+
+        if selected_algorithm == "ASTAR":
+            return astar_path
+
+        return bfs_path

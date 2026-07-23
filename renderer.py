@@ -1,4 +1,5 @@
 import pygame
+import tkinter as tk
 
 from enums import CellType
 
@@ -275,8 +276,8 @@ class Renderer:
         environment,
         robots,
         packages=None,
-        cell_size=55,
-        sidebar_width=320
+        cell_size=45,
+        sidebar_width=520
     ):
         pygame.init()
 
@@ -307,6 +308,8 @@ class Renderer:
             "arial",
             15
         )
+        self.comparison_results = None
+        self.comparison_message = ""
 
         self.create_window()
         self.load_images()
@@ -366,6 +369,9 @@ class Renderer:
 
         self.sidebar_x = self.grid_width
 
+        self.stats_scroll = 0
+        self.stats_content_height = 0
+
         self.screen_width = (
             self.grid_width
             + self.sidebar_width
@@ -373,7 +379,7 @@ class Renderer:
 
         self.screen_height = max(
             self.grid_height,
-            700
+            750
         )
 
         self.screen = pygame.display.set_mode(
@@ -488,6 +494,12 @@ class Renderer:
             80,
             45
         )
+        self.compare_button = pygame.Rect(
+        self.sidebar_x + 20,
+        580,
+        self.sidebar_width - 40,
+        42
+        )
 
     def update_data(
         self,
@@ -513,6 +525,322 @@ class Renderer:
         for name, value in old_values.items():
             if name in self.input_boxes:
                 self.input_boxes[name].text = value
+    def show_comparison_window(self):
+        """
+        عرض نتائج مقارنة BFS و A* في نافذة مستقلة.
+        """
+
+        popup = tk.Tk()
+        popup.title("Algorithm Comparison")
+        popup.geometry("700x650")
+        popup.resizable(False, False)
+        popup.configure(bg="#eeeeee")
+
+        popup.update_idletasks()
+
+        screen_width = popup.winfo_screenwidth()
+        screen_height = popup.winfo_screenheight()
+
+        window_width = 700
+        window_height = 650
+
+        position_x = (
+            screen_width - window_width
+        ) // 2
+
+        position_y = (
+            screen_height - window_height
+        ) // 2
+
+        popup.geometry(
+            f"{window_width}x{window_height}"
+            f"+{position_x}+{position_y}"
+        )
+
+        if self.comparison_results is None:
+            title_label = tk.Label(
+                popup,
+                text="Algorithm Comparison",
+                font=("Arial", 18, "bold"),
+                bg="#eeeeee"
+            )
+            title_label.pack(pady=(35, 20))
+
+            message_label = tk.Label(
+                popup,
+                text=self.comparison_message,
+                font=("Arial", 14),
+                bg="#eeeeee",
+                fg="#b00020"
+            )
+            message_label.pack(pady=30)
+
+            close_button = tk.Button(
+                popup,
+                text="Close",
+                font=("Arial", 12, "bold"),
+                width=14,
+                command=popup.destroy
+            )
+            close_button.pack(pady=20)
+
+            popup.mainloop()
+            return
+
+        robot_id = self.comparison_results["robot_id"]
+        bfs_results = self.comparison_results["BFS"]
+        astar_results = self.comparison_results["ASTAR"]
+
+        title_label = tk.Label(
+            popup,
+            text=f"{robot_id} - Algorithm Comparison",
+            font=("Arial", 18, "bold"),
+            bg="#eeeeee"
+        )
+        title_label.pack(pady=(22, 16))
+
+        table_frame = tk.Frame(
+            popup,
+            bg="#eeeeee"
+        )
+        table_frame.pack(
+            padx=25,
+            pady=10,
+            fill="both",
+            expand=True
+        )
+
+        headers = [
+            "Metric",
+            "BFS",
+            "A*"
+        ]
+
+        for column, header in enumerate(headers):
+            label = tk.Label(
+                table_frame,
+                text=header,
+                font=("Arial", 13, "bold"),
+                bg="#6a4bb3" if column else "#dddddd",
+                fg="white" if column else "black",
+                relief="solid",
+                borderwidth=1,
+                width=18,
+                height=2
+            )
+            label.grid(
+                row=0,
+                column=column,
+                sticky="nsew"
+            )
+
+        rows = [
+            (
+                "Planning Operations",
+                bfs_results["plans_count"],
+                astar_results["plans_count"]
+            ),
+            (
+                "Total Path Length",
+                bfs_results["total_path_length"],
+                astar_results["total_path_length"]
+            ),
+            (
+                "Average Path Length",
+                f"{bfs_results['average_path_length']:.2f}",
+                f"{astar_results['average_path_length']:.2f}"
+            ),
+            (
+                "Total Nodes Expanded",
+                bfs_results["total_nodes_expanded"],
+                astar_results["total_nodes_expanded"]
+            ),
+            (
+                "Average Nodes Expanded",
+                f"{bfs_results['average_nodes_expanded']:.2f}",
+                f"{astar_results['average_nodes_expanded']:.2f}"
+            ),
+            (
+                "Total Planning Time",
+                (
+                    f"{bfs_results['total_planning_time']:.6f} s"
+                ),
+                (
+                    f"{astar_results['total_planning_time']:.6f} s"
+                )
+            ),
+            (
+                "Average Planning Time",
+                (
+                    f"{bfs_results['average_planning_time']:.6f} s"
+                ),
+                (
+                    f"{astar_results['average_planning_time']:.6f} s"
+                )
+            )
+        ]
+
+        for row_index, row_values in enumerate(
+            rows,
+            start=1
+        ):
+            for column_index, value in enumerate(
+                row_values
+            ):
+                label = tk.Label(
+                    table_frame,
+                    text=str(value),
+                    font=(
+                        "Arial",
+                        12,
+                        "bold" if column_index == 0 else "normal"
+                    ),
+                    bg=(
+                        "#dddddd"
+                        if column_index == 0
+                        else "white"
+                    ),
+                    relief="solid",
+                    borderwidth=1,
+                    width=18,
+                    height=3
+                )
+                label.grid(
+                    row=row_index,
+                    column=column_index,
+                    sticky="nsew"
+                )
+
+        for column in range(3):
+            table_frame.grid_columnconfigure(
+                column,
+                weight=1
+            )
+
+        close_button = tk.Button(
+            popup,
+            text="Close",
+            font=("Arial", 12, "bold"),
+            width=16,
+            bg="#6a4bb3",
+            fg="white",
+            activebackground="#563d91",
+            activeforeground="white",
+            command=popup.destroy
+        )
+        close_button.pack(pady=(5, 22))
+
+        popup.protocol(
+            "WM_DELETE_WINDOW",
+            popup.destroy
+        )
+
+        popup.mainloop()
+
+    def compare_algorithms(self, simulation):
+        bfs_totals = {
+            "plans_count": 0,
+            "total_path_length": 0,
+            "total_nodes_expanded": 0,
+            "total_planning_time": 0.0
+        }
+
+        astar_totals = {
+            "plans_count": 0,
+            "total_path_length": 0,
+            "total_nodes_expanded": 0,
+            "total_planning_time": 0.0
+        }
+
+        for robot in simulation.robots:
+            if not hasattr(
+                robot,
+                "algorithm_totals"
+            ):
+                continue
+
+            robot_bfs = robot.algorithm_totals["BFS"]
+            robot_astar = robot.algorithm_totals[
+                "ASTAR"
+            ]
+
+            for key in bfs_totals:
+                bfs_totals[key] += robot_bfs[key]
+                astar_totals[key] += robot_astar[key]
+
+        if (
+            bfs_totals["plans_count"] == 0
+            and astar_totals["plans_count"] == 0
+        ):
+            self.comparison_results = None
+
+            self.comparison_message = (
+                "No path-planning operations "
+                "have been recorded yet"
+            )
+
+            self.show_comparison_window()
+            return
+
+        bfs_plans = bfs_totals["plans_count"]
+        astar_plans = astar_totals["plans_count"]
+
+        bfs_results = {
+            **bfs_totals,
+            "average_path_length": (
+                bfs_totals["total_path_length"]
+                / bfs_plans
+                if bfs_plans > 0
+                else 0
+            ),
+            "average_nodes_expanded": (
+                bfs_totals["total_nodes_expanded"]
+                / bfs_plans
+                if bfs_plans > 0
+                else 0
+            ),
+            "average_planning_time": (
+                bfs_totals["total_planning_time"]
+                / bfs_plans
+                if bfs_plans > 0
+                else 0
+            )
+        }
+
+        astar_results = {
+            **astar_totals,
+            "average_path_length": (
+                astar_totals["total_path_length"]
+                / astar_plans
+                if astar_plans > 0
+                else 0
+            ),
+            "average_nodes_expanded": (
+                astar_totals["total_nodes_expanded"]
+                / astar_plans
+                if astar_plans > 0
+                else 0
+            ),
+            "average_planning_time": (
+                astar_totals["total_planning_time"]
+                / astar_plans
+                if astar_plans > 0
+                else 0
+            )
+        }
+
+        self.comparison_results = {
+            "robot_id": "All Robots",
+            "BFS": bfs_results,
+            "ASTAR": astar_results
+        }
+
+        self.comparison_message = (
+            "Cumulative comparison from "
+            "the beginning of the simulation"
+        )
+
+        self.show_comparison_window()
 
     def handle_events(self, simulation):
         for event in pygame.event.get():
@@ -520,26 +848,65 @@ class Renderer:
             if event.type == pygame.QUIT:
                 return False
 
-            # الـDropdown يأخذ الحدث أولًا
+            # ==========================
+            # Mouse Wheel Scroll
+            # ==========================
+            if event.type == pygame.MOUSEWHEEL:
+                mouse_x, mouse_y = pygame.mouse.get_pos()
+
+                stats_top = 640
+                stats_bottom = self.screen_height - 10
+
+                stats_area = pygame.Rect(
+                    self.sidebar_x + 10,
+                    stats_top,
+                    self.sidebar_width - 20,
+                    max(0, stats_bottom - stats_top)
+                )
+
+                if stats_area.collidepoint(
+                    mouse_x,
+                    mouse_y
+                ):
+                    stats_height = stats_area.height
+
+                    self.stats_scroll += event.y * 35
+
+                    minimum_scroll = min(
+                        0,
+                        stats_height - self.stats_content_height
+                    )
+
+                    self.stats_scroll = max(
+                        minimum_scroll,
+                        min(0, self.stats_scroll)
+                    )
+
+            # ==========================
+            # Dropdown
+            # ==========================
             dropdown_handled = (
-                self.path_algorithm_dropdown
-                .handle_event(event)
+                self.path_algorithm_dropdown.handle_event(event)
             )
 
-            # إذا الضغط كان على الـDropdown أو خياراته،
-            # ما نسمح للأزرار بمعالجة نفس الضغطة.
             if dropdown_handled:
                 continue
 
+            # ==========================
+            # Input Boxes
+            # ==========================
             for input_box in self.input_boxes.values():
                 input_box.handle_event(event)
 
+            # ==========================
+            # Mouse Clicks
+            # ==========================
             if event.type == pygame.MOUSEBUTTONDOWN:
+
                 mouse_position = event.pos
 
-                if self.generate_button.collidepoint(
-                    mouse_position
-                ):
+                if self.generate_button.collidepoint(mouse_position):
+
                     width = self.input_boxes[
                         "width"
                     ].get_integer(5)
@@ -573,17 +940,15 @@ class Renderer:
                         .get_selected_value()
                     )
 
-                    success = (
-                        simulation.restart_simulation(
-                            width=width,
-                            height=height,
-                            num_static=num_static,
-                            num_dynamic=num_dynamic,
-                            num_packages=num_packages,
-                            num_robots=num_robots,
-                            speed=speed,
-                            path_algorithm=path_algorithm
-                        )
+                    success = simulation.restart_simulation(
+                        width=width,
+                        height=height,
+                        num_static=num_static,
+                        num_dynamic=num_dynamic,
+                        num_packages=num_packages,
+                        num_robots=num_robots,
+                        speed=speed,
+                        path_algorithm=path_algorithm
                     )
 
                     if success:
@@ -597,6 +962,11 @@ class Renderer:
                             simulation.packages
                         )
 
+                elif self.compare_button.collidepoint(
+                    mouse_position
+                ):
+                    self.compare_algorithms(simulation)
+
                 elif self.pause_button.collidepoint(
                     mouse_position
                 ):
@@ -608,6 +978,7 @@ class Renderer:
                     mouse_position
                 ):
                     simulation.paused = True
+
                     simulation.go_back_one_step()
 
                     self.update_data(
@@ -635,7 +1006,6 @@ class Renderer:
                     )
 
         return True
-
     def draw_button(
         self,
         button,
@@ -905,6 +1275,10 @@ class Renderer:
             )
 
     def draw_sidebar(self, simulation):
+        # ----------------------------
+        # Sidebar background
+        # ----------------------------
+
         sidebar_rect = pygame.Rect(
             self.sidebar_x,
             0,
@@ -1061,12 +1435,14 @@ class Renderer:
             ">",
             (70, 110, 190)
         )
-
+        self.draw_button(
+            self.compare_button,
+            "COMPARE ALGORITHMS",
+            (105, 75, 175)
+        )
         # ----------------------------
-        # Simulation information
+        # Count packages
         # ----------------------------
-
-        status_y = 595
 
         delivered_packages = 0
         active_packages = 0
@@ -1076,6 +1452,10 @@ class Renderer:
                 delivered_packages += 1
             else:
                 active_packages += 1
+
+        # ----------------------------
+        # Information lines
+        # ----------------------------
 
         information = [
             f"Step: {simulation.current_step}",
@@ -1092,6 +1472,87 @@ class Renderer:
                 f"{delivered_packages}"
             )
         ]
+        information.append("")
+        # ----------------------------
+        # Scrollable statistics area
+        # ----------------------------
+
+        stats_top = 640
+        stats_bottom = self.screen_height - 10
+
+        stats_width = self.sidebar_width - 20
+
+        stats_height = max(
+            0,
+            stats_bottom - stats_top
+        )
+
+        stats_area = pygame.Rect(
+            self.sidebar_x + 10,
+            stats_top,
+            stats_width,
+            stats_height
+        )
+
+        # خلفية منطقة المعلومات
+        pygame.draw.rect(
+            self.screen,
+            (235, 235, 235),
+            stats_area
+        )
+
+        # خط فاصل
+        pygame.draw.line(
+            self.screen,
+            (180, 180, 180),
+            (
+                self.sidebar_x + 15,
+                stats_top - 8
+            ),
+            (
+                self.sidebar_x
+                + self.sidebar_width
+                - 15,
+                stats_top - 8
+            ),
+            1
+        )
+
+        line_height = 24
+
+        self.stats_content_height = (
+            len(information)
+            * line_height
+            + 10
+        )
+
+        minimum_scroll = min(
+            0,
+            stats_height
+            - self.stats_content_height
+        )
+
+        # منع السكرول من تجاوز البداية أو النهاية
+        self.stats_scroll = max(
+            minimum_scroll,
+            min(
+                0,
+                self.stats_scroll
+            )
+        )
+
+        # قص الرسم داخل منطقة المعلومات فقط
+        old_clip = self.screen.get_clip()
+
+        self.screen.set_clip(
+            stats_area
+        )
+
+        status_y = (
+            stats_top
+            + 5
+            + self.stats_scroll
+        )
 
         for line in information:
             text = self.small_font.render(
@@ -1108,14 +1569,89 @@ class Renderer:
                 )
             )
 
-            status_y += 24
+            status_y += line_height
+
+        # إعادة منطقة الرسم لطبيعتها
+        self.screen.set_clip(
+            old_clip
+        )
+
+        # ----------------------------
+        # Scroll bar
+        # ----------------------------
+
+        if (
+            self.stats_content_height
+            > stats_height
+            and stats_height > 0
+        ):
+            track_x = (
+                self.sidebar_x
+                + self.sidebar_width
+                - 9
+            )
+
+            pygame.draw.rect(
+                self.screen,
+                (205, 205, 205),
+                (
+                    track_x,
+                    stats_top,
+                    5,
+                    stats_height
+                ),
+                border_radius=3
+            )
+
+            scroll_bar_height = max(
+                25,
+                int(
+                    stats_height
+                    * stats_height
+                    / self.stats_content_height
+                )
+            )
+
+            scroll_range = (
+                self.stats_content_height
+                - stats_height
+            )
+
+            if scroll_range > 0:
+                scroll_ratio = (
+                    -self.stats_scroll
+                    / scroll_range
+                )
+            else:
+                scroll_ratio = 0
+
+            scroll_bar_y = (
+                stats_top
+                + int(
+                    scroll_ratio
+                    * (
+                        stats_height
+                        - scroll_bar_height
+                    )
+                )
+            )
+
+            pygame.draw.rect(
+                self.screen,
+                (110, 110, 110),
+                (
+                    track_x,
+                    scroll_bar_y,
+                    5,
+                    scroll_bar_height
+                ),
+                border_radius=3
+            )
 
         # ----------------------------
         # Draw dropdown last
         # ----------------------------
 
-        # بنرسمه مرة ثانية فوق باقي العناصر
-        # حتى خياراته ما تختفي خلف الأزرار.
         if self.path_algorithm_dropdown.is_open:
             self.path_algorithm_dropdown.draw(
                 self.screen,
